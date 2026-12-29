@@ -6,10 +6,10 @@ param([string]$Mic = '', [string]$Mode = '', [switch]$NoWait, [switch]$KeepLogin
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $here '音频.ps1')
+. (Join-Path $here '公用.ps1')
 $state = Join-Path $here '原来的默认麦克风.json'
 $sokuji = Join-Path $env:LOCALAPPDATA 'Sokuji\sokuji.exe'
 $port = 9455
-function Say($t, $c = 'White') { Write-Host $t -ForegroundColor $c }
 
 function Restore-Mic([switch]$OnlyMine) {
     if (-not (Test-Path $state)) { return }
@@ -24,42 +24,11 @@ function Restore-Mic([switch]$OnlyMine) {
     Say ('默认麦克风已改回：' + $s.normal.name) 'Green'
 }
 
-# ---- 点 Sokuji 的界面：走它自带的调试口，只开在本机 ----
-$script:ws = $null; $script:seq = 0
-function Open-Ui {
-    $page = $null
-    for ($i = 0; $i -lt 80 -and -not $page; $i++) {
-        try { $page = @(Invoke-RestMethod "http://127.0.0.1:$port/json/list" -TimeoutSec 3) | Where-Object { $_.type -eq 'page' } | Select-Object -First 1 } catch {}
-        if (-not $page) { Start-Sleep -Milliseconds 500 }
-    }
-    if (-not $page) { return $false }
-    $script:ws = New-Object System.Net.WebSockets.ClientWebSocket
-    $script:ws.ConnectAsync([Uri]$page.webSocketDebuggerUrl, [Threading.CancellationToken]::None).Wait()
-    return $true
-}
-function Js([string]$expr) {
-    $script:seq++
-    $msg = @{ id = $script:seq; method = 'Runtime.evaluate'; params = @{ expression = $expr; awaitPromise = $true; returnByValue = $true } } | ConvertTo-Json -Depth 6 -Compress
-    $bytes = [Text.Encoding]::UTF8.GetBytes($msg)
-    $script:ws.SendAsync([System.ArraySegment[byte]]::new($bytes), [System.Net.WebSockets.WebSocketMessageType]::Text, $true, [Threading.CancellationToken]::None).Wait()
-    $buf = New-Object byte[] 65536; $ms = New-Object IO.MemoryStream
-    while ($true) {
-        do { $r = $script:ws.ReceiveAsync([System.ArraySegment[byte]]::new($buf), [Threading.CancellationToken]::None).Result; $ms.Write($buf, 0, $r.Count) } until ($r.EndOfMessage)
-        $o = [Text.Encoding]::UTF8.GetString($ms.ToArray()) | ConvertFrom-Json; $ms.SetLength(0)
-        if ($o.id -eq $script:seq) { if ($o.result.exceptionDetails) { return $null }; return $o.result.result.value }
-    }
-}
-function Q([string]$s) { return ($s | ConvertTo-Json -Compress) }   # 把一段文字变成 JS 里能直接写的字符串
-function Has([string]$t) { return (Js "window.__yj ? __yj.has($(Q $t)) : false") -eq $true }
-function Tap([string]$t, [switch]$Last) { return (Js "__yj.tap($(Q $t), $(if ($Last) { 'true' } else { 'false' }))") -eq $true }
-function Wait-For([string]$t, [int]$tries = 20, [int]$ms = 500) { for ($i = 0; $i -lt $tries; $i++) { if (Has $t) { return $true }; Start-Sleep -Milliseconds $ms }; return $false }
-
 # 返回 0 开始了；1 没能开始；2 麦克风没选上
 function Start-Translate([string]$micName, [string]$mode) {
     if (-not (Open-Ui)) { return 1 }
-    $helper = Get-Content (Join-Path $here '界面.js') -Raw -Encoding UTF8
     for ($i = 0; $i -lt 60; $i++) {     # 页面刚打开时还没有内容，等它出来
-        [void](Js $helper)
+        Send-Helper
         if ((Has '开始会话') -or (Has '结束会话')) { break }
         Start-Sleep -Milliseconds 500
     }

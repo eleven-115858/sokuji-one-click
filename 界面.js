@@ -44,6 +44,79 @@ window.__yj = {
     run();
     if (!window.__yjObs) { window.__yjObs = new MutationObserver(run); window.__yjObs.observe(document.body, { childList: true, subtree: true }); }
     return true;
+  },
+  // ---- 下面这些是“安装.bat”第一次设置用的 ----
+  // 把某个下拉框选成文字以 prefix 开头的那一项。which：第几个符合条件的下拉框（从 0 数）
+  selByOption: function (prefix, which) {
+    var ss = Array.from(document.querySelectorAll('select')).filter(function (s) {
+      return s.getBoundingClientRect().width > 0 && Array.from(s.options).some(function (o) { return o.text.trim().indexOf(prefix) === 0; });
+    });
+    var s = ss[which || 0]; if (!s) return '没找到下拉框 ' + prefix;
+    var o = Array.from(s.options).find(function (o) { return o.text.trim().indexOf(prefix) === 0; });
+    if (s.value !== o.value) { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, o.value); s.dispatchEvent(new Event('change', { bubbles: true })); }
+    return 'ok';
+  },
+  // 有几个下拉框里带这一项、现在各选的是什么
+  selState: function (prefix) {
+    return Array.from(document.querySelectorAll('select')).filter(function (s) {
+      return s.getBoundingClientRect().width > 0 && Array.from(s.options).some(function (o) { return o.text.trim().indexOf(prefix) === 0; });
+    }).map(function (s) { return (s.options[s.selectedIndex] ? s.options[s.selectedIndex].text.trim() : '').slice(0, 12); }).join(' / ');
+  },
+  // 把名字叫 label 的滑块拖到 value
+  setRange: function (label, value) {
+    var xs = Array.from(document.querySelectorAll('input[type=range]')).filter(function (x) { return x.getBoundingClientRect().width > 0; });
+    for (var i = 0; i < xs.length; i++) {
+      var p = xs[i], lab = '';
+      for (var k = 0; k < 5 && !lab; k++) { p = p.parentElement; var t = p.innerText.trim().split('\n')[0]; if (t && t.length < 14) lab = t; }
+      if (lab === label) {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(xs[i], String(value));
+        xs[i].dispatchEvent(new Event('input', { bubbles: true })); xs[i].dispatchEvent(new Event('change', { bubbles: true }));
+        return 'ok ' + xs[i].value;
+      }
+    }
+    return '没找到滑块 ' + label;
+  },
+  // 在名字叫 label 的那一行里，点文字是 option 的那个按钮（噪声抑制、回声消除这种一排按钮）
+  pressIn: function (label, option) {
+    var l = Array.from(document.querySelectorAll('*')).filter(function (x) { return x.children.length === 0 && x.innerText && x.innerText.trim() === label && x.getBoundingClientRect().width > 0; })[0];
+    if (!l) return '没找到 ' + label;
+    var row = l;
+    for (var k = 0; k < 6; k++) {
+      row = row.parentElement; var bs = Array.from(row.querySelectorAll('button'));
+      var b = bs.find(function (b) { return b.innerText.trim() === option; });
+      if (b) { b.click(); return 'ok'; }
+    }
+    return '没找到按钮 ' + option;
+  },
+  // 模型库里某个模型现在的状态：使用中 / 已下载 / 37% / 下载（还没下）/ 没找到；没下的话带上“下载”按钮的位置
+  model: function (name) {
+    var rows = Array.from(document.querySelectorAll('div')).filter(function (x) {
+      return x.innerText && x.innerText.trim().split('\n')[0] === name && x.getBoundingClientRect().width > 300;
+    }).sort(function (a, b) { return a.querySelectorAll('*').length - b.querySelectorAll('*').length; });
+    var row = rows.find(function (r) { return /使用中|已下载|下载|%/.test(r.innerText); });
+    if (!row) return { state: '没找到' };
+    var t = row.innerText;
+    if (t.indexOf('使用中') >= 0) return { state: '使用中' };
+    if (t.indexOf('已下载') >= 0) return { state: '已下载' };
+    var m = t.match(/(\d+)\s*%/); if (m) return { state: m[1] + '%' };
+    var b = Array.from(row.querySelectorAll('button')).find(function (b) { return b.innerText.trim() === '下载'; });
+    if (!b) return { state: '不明', text: t.replace(/\n+/g, ' ').slice(0, 80) };
+    b.scrollIntoView({ block: 'center' }); var r = b.getBoundingClientRect();
+    return { state: '下载', x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+  },
+  // 页面上第一个下拉框（向导第 1 步的界面语言）选成带“简体”的那一项
+  uiChinese: function () {
+    var s = document.querySelector('select'); if (!s) return 'no';
+    var o = Array.from(s.options).find(function (o) { return o.text.indexOf('简体') >= 0; }); if (!o) return 'no';
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, o.value); s.dispatchEvent(new Event('change', { bubbles: true })); return 'ok';
+  },
+  // 点一张卡片或一个选项：第一行文字是 text 的那个
+  choose: function (text) {
+    var xs = Array.from(document.querySelectorAll('button,label,div,span,li,[role=radio]')).filter(function (x) {
+      return x.innerText && x.innerText.trim().split('\n')[0] === text && x.getBoundingClientRect().width > 0;
+    }).sort(function (a, b) { return a.querySelectorAll('*').length - b.querySelectorAll('*').length; });
+    if (!xs.length) return false;
+    (xs[0].closest('button,label,[role=radio]') || xs[0]).click(); return true;
   }
 };
 true
