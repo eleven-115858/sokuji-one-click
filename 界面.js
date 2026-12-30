@@ -31,7 +31,7 @@ window.__yj = {
     }
     return 'ok ' + o.text;
     },
-  // 把界面上的“登录”入口藏起来：本机模式不用登录。只是不显示，没有改 Sokuji 本身，关掉重开（不经过一键同传）它还在
+  // 把界面上的“登录”入口藏起来：本机模式、用自己的 API 密钥，都不用登录。只是不显示，没有改 Sokuji 本身，关掉重开（不经过一键同传）它还在
   hideLogin: function () {
     var run = function () {
       Array.from(document.querySelectorAll('button,a')).forEach(function (b) {

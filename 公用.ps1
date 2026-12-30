@@ -2,6 +2,18 @@
 # 用之前要先定好 $port（Sokuji 的调试口，只开在本机）和 $here（脚本所在的文件夹）
 function Say($t, $c = 'White') { Write-Host $t -ForegroundColor $c }
 
+# 把开着的 Sokuji 关掉。先像点 × 那样正常关：它的设置是隔一阵才写进硬盘的，强行关会把刚改的丢掉，
+# 下次打开又回到第一次的向导。20 秒还没走才强关
+function Close-Sokuji {
+    $dir = Join-Path $env:LOCALAPPDATA 'Sokuji'
+    $ps = @(Get-Process | Where-Object { $_.Path -like "$dir\*" })
+    if (-not $ps.Count) { return }
+    foreach ($p in $ps) { if ($p.MainWindowHandle -ne [IntPtr]::Zero) { [void]$p.CloseMainWindow() } }
+    for ($i = 0; $i -lt 40 -and (Get-Process | Where-Object { $_.Path -like "$dir\*" }); $i++) { Start-Sleep -Milliseconds 500 }
+    Get-Process | Where-Object { $_.Path -like "$dir\*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep 1
+}
+
 # ---- 点 Sokuji 的界面：走它自带的调试口，只开在本机 ----
 $script:ws = $null; $script:seq = 0
 function Open-Ui {

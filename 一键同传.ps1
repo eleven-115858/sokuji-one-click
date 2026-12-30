@@ -24,7 +24,7 @@ function Restore-Mic([switch]$OnlyMine) {
     Say ('默认麦克风已改回：' + $s.normal.name) 'Green'
 }
 
-# 返回 0 开始了；1 没能开始；2 麦克风没选上
+# 返回 0 开始了；1 没能开始；2 麦克风没选上；3 接的是 API 但还没填密钥
 function Start-Translate([string]$micName, [string]$mode) {
     if (-not (Open-Ui)) { return 1 }
     for ($i = 0; $i -lt 60; $i++) {     # 页面刚打开时还没有内容，等它出来
@@ -46,6 +46,7 @@ function Start-Translate([string]$micName, [string]$mode) {
     }
     elseif (Has '结束会话') { return 0 }
     [void](Tap $mode -Last); Start-Sleep -Milliseconds 600
+    if (Has '开始前请在设置中输入你的API密钥') { return 3 }
     if (-not (Tap '开始会话')) { return 1 }
     if (Wait-For '结束会话' 120 500) { return 0 }
     return 1
@@ -73,8 +74,7 @@ $n = [AudioSw.Audio]::GetDefault(1, 0); $c = [AudioSw.Audio]::GetDefault(1, 2)
 foreach ($role in 0, 1, 2) { [void][AudioSw.Audio]::SetDefault($cable[1], $role) }
 Say ('默认麦克风已切成：' + $cable[0] + '（原来是 ' + $n[0] + '）')
 try {
-    Get-Process | Where-Object { $_.Path -like "$env:LOCALAPPDATA\Sokuji\*" } | Stop-Process -Force -ErrorAction SilentlyContinue
-    Start-Sleep 2
+    Close-Sokuji
     $app = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Sokuji') -Directory -Filter 'app-*' | Sort-Object Name -Descending | Select-Object -First 1
     $si = New-Object System.Diagnostics.ProcessStartInfo
     $si.FileName = Join-Path $app.FullName 'sokuji.exe'; $si.WorkingDirectory = $app.FullName; $si.UseShellExecute = $false
@@ -86,6 +86,7 @@ try {
     $code = 1
     try { $code = Start-Translate $(if ($real) { $real[0] } else { '' }) $Mode } catch { Say ('点界面时出错：' + $_.Exception.Message) 'Yellow' }
     if ($code -eq 2) { Say '麦克风没选上，没有开始。请在 Sokuji 的 设置 → 会话与音频 → 音频 里手动选麦克风，再点“开始会话”。' 'Yellow' }
+    elseif ($code -eq 3) { Say '接的是 API，但还没填密钥，没有开始。到 Sokuji 的 设置 → 账号与密钥 里把密钥填上，再点“开始会话”；或者关掉 Sokuji 重新双击。' 'Yellow' }
     elseif ($code -ne 0) { Say '没能自动开始，请在 Sokuji 里手动点“开始会话”。' 'Yellow' }
     else { Say ('已经开始（' + $Mode + '）。现在去微信、QQ 或飞书里打语音、打视频就行，不用再设麦克风。') 'Green'; Say '用完直接关掉 Sokuji，这个窗口会把默认麦克风改回去。' }
     if (-not $NoWait) { $proc.WaitForExit(); while (Get-Process | Where-Object { $_.Path -like "$env:LOCALAPPDATA\Sokuji\*" }) { Start-Sleep 2 } }
